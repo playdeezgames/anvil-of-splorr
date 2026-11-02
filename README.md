@@ -64,3 +64,6 @@ The recipe, the held-keys and sound APIs and the example in `testdata/external_a
 ## License
 
 MIT, see [LICENSE](LICENSE). It covers everything in the repo, including the font, bindings and demo files.
+
+
+[![M8ven Score](https://m8ven.ai/badge/mcp/playdeezgames-anvil-of-splorr-9l0q1u?v=038155c41e78f773dfb273328d888af9)](https://m8ven.ai/mcp/playdeezgames-anvil-of-splorr-9l0q1u?s=readme)
