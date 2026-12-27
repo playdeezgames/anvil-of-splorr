@@ -34,6 +34,7 @@ Server :: struct {
 	dirty: bool, // changed since it was last opened or saved (a new world counts as changed)
 	file:  string, // the name the world was opened from / last saved to ("" = none); owned
 	dir:   string, // the folder every file name is relative to; "" = the working directory
+	db:    string, // the settings file of the database holding the worlds instead ("" = use dir); owned
 }
 
 server_init :: proc(s: ^Server, dir: string) {
@@ -47,6 +48,7 @@ server_destroy :: proc(s: ^Server) {
 	free(s.world)
 	delete(s.file)
 	delete(s.dir)
+	delete(s.db)
 	s^ = {}
 }
 

@@ -6,7 +6,6 @@ import "core:fmt"
 import "core:os"
 import "core:path/filepath"
 import "core:slice"
-import "core:time"
 import "core:strings"
 
 NOT_OPEN :: "no world is open: use world_new or world_open first"
@@ -34,13 +33,13 @@ world_tools :: proc() -> []Tool {
 		},
 		{
 			"world_list",
-			"List the world files (.json) in the server's folder with their size and modification time (seconds since 1970), and say where the folder is. Use it to find a world you saved earlier.",
+			"List the world files (.json) in the server's folder with their size and modification time (seconds since 1970), and say where the folder is. A server started with --db keeps its worlds in a database under the same kind of names; folder is then the database. Use it to find a world you saved earlier.",
 			`{"type":"object","properties":{}}`,
 			tool_world_list,
 		},
 		{
 			"world_export",
-			"Write the open world (with unsaved changes too) to a file anywhere: path is absolute (for example in a game's repo) or relative to the server's folder, ends in .json, and its folder must exist. Replacing a file needs overwrite true. Does not change which file the world is open from. Returns the absolute path and size.",
+			"Write the open world (with unsaved changes too) to a file anywhere: path is absolute (for example in a game's repo) or relative to the server's folder (with --db only absolute), ends in .json, and its folder must exist. Replacing a file needs overwrite true. Does not change which file the world is open from. Returns the absolute path and size.",
 			`{"type":"object","properties":{"path":{"type":"string"},"overwrite":{"type":"boolean"}},"required":["path"]}`,
 			tool_world_export,
 		},
@@ -85,6 +84,12 @@ resolve_path :: proc(s: ^Server, name: string, allow_absolute := false, extensio
 	}
 	if absolute {
 		return name, ""
+	}
+	if s.db != "" {
+		if extension != ".json" {
+			return "", "the path must be absolute: this server keeps its worlds in a database and has no folder"
+		}
+		return name, "" // (the name of a row, see store_db.odin)
 	}
 	if s.dir == "" {
 		return name, ""
@@ -137,16 +142,16 @@ tool_world_open :: proc(s: ^Server, args: json.Object) -> Tool_Result {
 	if refused, res := unsaved_refusal(s, args); refused {
 		return res
 	}
-	data, rerr := os.read_entire_file(path, context.temp_allocator)
-	if rerr != nil {
-		return fail(fmt.tprintf("cannot read %s", name))
+	data, rerr := read_saved(s, name, path)
+	if rerr != "" {
+		return fail(rerr)
 	}
 	if err := cm.world_from_json(data, s.world); err != "" {
 		return fail(fmt.tprintf("%s is not a valid world: %s", name, err))
 	}
 	s.open, s.dirty = true, false
 	set_file(s, name)
-	return ok_result(fmt.tprintf(`{{"opened":%s,"path":%s}}`, quote(name), quote(absolute_path(path))))
+	return ok_result(fmt.tprintf(`{{"opened":%s,"path":%s}}`, quote(name), quote(saved_place(s, name, path))))
 }
 
 tool_world_save :: proc(s: ^Server, args: json.Object) -> Tool_Result {
@@ -164,16 +169,13 @@ tool_world_save :: proc(s: ^Server, args: json.Object) -> Tool_Result {
 	if perr != "" {
 		return fail(perr)
 	}
-	if name != s.file && os.exists(path) && !arg_bool(args, "overwrite") {
-		return fail(fmt.tprintf("%s already exists: pass overwrite true to replace it", name))
-	}
 	text := cm.world_to_json(s.world)
-	if err := os.write_entire_file(path, transmute([]u8)text); err != nil {
-		return fail(fmt.tprintf("cannot write %s", name))
+	if err := write_saved(s, name, path, text, name == s.file || arg_bool(args, "overwrite")); err != "" {
+		return fail(err)
 	}
 	s.dirty = false
 	set_file(s, name)
-	return ok_result(fmt.tprintf(`{{"saved":%s,"path":%s,"bytes":%d}}`, quote(name), quote(absolute_path(path)), len(text)))
+	return ok_result(fmt.tprintf(`{{"saved":%s,"path":%s,"bytes":%d}}`, quote(name), quote(saved_place(s, name, path)), len(text)))
 }
 
 write_name_list :: proc(b: ^strings.Builder, key: string, count: int, name_at: proc(w: ^cm.World, i: int) -> string, w: ^cm.World) {
@@ -221,9 +223,9 @@ tool_world_check_game_tags :: proc(s: ^Server, args: json.Object) -> Tool_Result
 		if perr != "" {
 			return fail(perr)
 		}
-		read, rerr := os.read_entire_file(path, context.temp_allocator)
-		if rerr != nil {
-			return fail(fmt.tprintf("cannot read %s", name))
+		read, rerr := read_saved(s, name, path)
+		if rerr != "" {
+			return fail(rerr)
 		}
 		data = read
 	} else {
@@ -247,22 +249,15 @@ tool_world_check_game_tags :: proc(s: ^Server, args: json.Object) -> Tool_Result
 }
 
 tool_world_list :: proc(s: ^Server, args: json.Object) -> Tool_Result {
-	dir := s.dir == "" ? "." : s.dir
-	infos, err := os.read_all_directory_by_path(dir, context.temp_allocator)
-	if err != nil {
-		return fail(fmt.tprintf("cannot read the folder %s", dir))
+	files, place, problem := list_saved(s)
+	if problem != "" {
+		return fail(problem)
 	}
-	files := make([dynamic]os.File_Info, context.temp_allocator)
-	for info in infos {
-		if info.type == .Regular && strings.has_suffix(info.name, ".json") {
-			append(&files, info)
-		}
-	}
-	slice.sort_by(files[:], proc(a, b: os.File_Info) -> bool {return a.name < b.name})
+	slice.sort_by(files, proc(a, b: World_Entry) -> bool {return a.name < b.name})
 	b := strings.builder_make(context.temp_allocator)
-	fmt.sbprintf(&b, `{{"folder":%s,"current":%s,"files":[`, quote(absolute_path(dir)), quote(s.file))
+	fmt.sbprintf(&b, `{{"folder":%s,"current":%s,"files":[`, quote(place), quote(s.file))
 	for f, i in files {
-		fmt.sbprintf(&b, `%s{{"name":%s,"bytes":%d,"modified":%d}}`, i > 0 ? "," : "", quote(f.name), f.size, i64(time.to_unix_seconds(f.modification_time)))
+		fmt.sbprintf(&b, `%s{{"name":%s,"bytes":%d,"modified":%d}}`, i > 0 ? "," : "", quote(f.name), f.bytes, f.modified)
 	}
 	strings.write_string(&b, "]}")
 	return ok_result(strings.to_string(b))
@@ -279,6 +274,9 @@ tool_world_export :: proc(s: ^Server, args: json.Object) -> Tool_Result {
 	path, perr := resolve_path(s, name, allow_absolute = true)
 	if perr != "" {
 		return fail(perr)
+	}
+	if in_database(s, name) {
+		return fail("the path must be absolute: this server keeps its worlds in a database (world_save saves there)")
 	}
 	if os.exists(path) && !arg_bool(args, "overwrite") {
 		return fail(fmt.tprintf("%s already exists: pass overwrite true to replace it", name))
@@ -304,9 +302,9 @@ tool_world_read :: proc(s: ^Server, args: json.Object) -> Tool_Result {
 	if perr != "" {
 		return fail(perr)
 	}
-	data, err := os.read_entire_file(path, context.temp_allocator)
-	if err != nil {
-		return fail(fmt.tprintf("cannot read %s", name))
+	data, err := read_saved(s, name, path)
+	if err != "" {
+		return fail(err)
 	}
 	offset, _ := arg_int(args, "offset")
 	length, has_length := arg_int(args, "length")
@@ -317,5 +315,5 @@ tool_world_read :: proc(s: ^Server, args: json.Object) -> Tool_Result {
 		return fail(fmt.tprintf("offset must be 0..%d and length at least 1", len(data)))
 	}
 	end := min(offset + min(length, WORLD_READ_CHUNK), len(data))
-	return ok_result(fmt.tprintf(`{{"path":%s,"bytes":%d,"offset":%d,"next":%d,"done":%v,"text":%s}}`, quote(absolute_path(path)), len(data), offset, end, end == len(data), quote(string(data[offset:end]))))
+	return ok_result(fmt.tprintf(`{{"path":%s,"bytes":%d,"offset":%d,"next":%d,"done":%v,"text":%s}}`, quote(saved_place(s, name, path)), len(data), offset, end, end == len(data), quote(string(data[offset:end]))))
 }

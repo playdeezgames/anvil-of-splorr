@@ -22,13 +22,13 @@ Input schema: `{"type":"object","properties":{"path":{"type":"string"},"overwrit
 
 ## `world_list`
 
-List the world files (.json) in the server's folder with their size and modification time (seconds since 1970), and say where the folder is. Use it to find a world you saved earlier.
+List the world files (.json) in the server's folder with their size and modification time (seconds since 1970), and say where the folder is. A server started with --db keeps its worlds in a database under the same kind of names; folder is then the database. Use it to find a world you saved earlier.
 
 Input schema: `{"type":"object","properties":{}}`
 
 ## `world_export`
 
-Write the open world (with unsaved changes too) to a file anywhere: path is absolute (for example in a game's repo) or relative to the server's folder, ends in .json, and its folder must exist. Replacing a file needs overwrite true. Does not change which file the world is open from. Returns the absolute path and size.
+Write the open world (with unsaved changes too) to a file anywhere: path is absolute (for example in a game's repo) or relative to the server's folder (with --db only absolute), ends in .json, and its folder must exist. Replacing a file needs overwrite true. Does not change which file the world is open from. Returns the absolute path and size.
 
 Input schema: `{"type":"object","properties":{"path":{"type":"string"},"overwrite":{"type":"boolean"}},"required":["path"]}`
 

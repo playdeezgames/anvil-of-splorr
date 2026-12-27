@@ -36,7 +36,7 @@ Files are saved per tool in the working directory (`palette.json`, `image.json`,
 claude mcp add anvil -- "$PWD/build/anvil_mcp" --dir "$PWD/worlds"   # Claude Code; other clients take the same command and arguments
 ```
 
-`--dir` is the folder world files live in; every path a tool takes is relative to it. `./build.sh install-mcp` puts a stable copy in `~/.local/bin` for other sessions. Details, including the tools by group, are in [MCP.md](MCP.md); [CLAUDE_SNIPPET.md](CLAUDE_SNIPPET.md) is a block to paste into the `CLAUDE.md` of a game repo that uses it.
+`--dir` is the folder world files live in; every path a tool takes is relative to it. (`--db` keeps them in a MariaDB database instead: see `MCP.md`.) `./build.sh install-mcp` puts a stable copy in `~/.local/bin` for other sessions. Details, including the tools by group, are in [MCP.md](MCP.md); [CLAUDE_SNIPPET.md](CLAUDE_SNIPPET.md) is a block to paste into the `CLAUDE.md` of a game repo that uses it.
 
 ## Making a game
 

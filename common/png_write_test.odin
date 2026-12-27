@@ -1,6 +1,7 @@
 #+build !js
 package common
 
+import "base:intrinsics"
 import "core:image"
 import "core:image/png"
 import "core:testing"
@@ -23,7 +24,7 @@ test_png_round_trips_indexed_and_truecolour :: proc(t: ^testing.T) {
 	bytes := png_encode_rgb(c.pixels, c.width, c.height)
 	img := decode(t, bytes)
 	testing.expect(t, img != nil && img.width == 7 && img.height == 5 && img.channels == 3 && img.depth == 8)
-	pix := img.pixels.buf[:]
+	pix := pixel_bytes(img.pixels)
 	for y in 0 ..< 5 {
 		for x in 0 ..< 7 {
 			want := [3]u8{c.pixels[(y * 7 + x) * 3], c.pixels[(y * 7 + x) * 3 + 1], c.pixels[(y * 7 + x) * 3 + 2]}
@@ -42,7 +43,7 @@ test_png_round_trips_indexed_and_truecolour :: proc(t: ^testing.T) {
 	img = decode(t, bytes)
 	testing.expect(t, img != nil && img.width == 200 && img.height == 120)
 	if img != nil {
-		pix = img.pixels.buf[:]
+		pix = pixel_bytes(img.pixels)
 		same := true
 		for i in 0 ..< len(big.pixels) {
 			same &&= pix[i] == big.pixels[i]
@@ -50,4 +51,14 @@ test_png_round_trips_indexed_and_truecolour :: proc(t: ^testing.T) {
 		testing.expect(t, same)
 	}
 	testing.expect(t, png_encode_rgb(nil, 0, 0) == nil && png_encode_rgb([]u8{1, 2}, 1, 1) == nil)
+}
+
+// The decoded bytes. (Odin's core:image kept them in a bytes.Buffer until dev-2026-11 made it a plain array.)
+@(private = "file")
+pixel_bytes :: proc(pixels: $T) -> []u8 {
+	when intrinsics.type_has_field(T, "buf") {
+		return pixels.buf[:]
+	} else {
+		return pixels[:]
+	}
 }

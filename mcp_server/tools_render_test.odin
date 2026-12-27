@@ -1,6 +1,7 @@
 #+build !js
 package mcp_server
 
+import "base:intrinsics"
 import "core:encoding/base64"
 import "core:encoding/json"
 import "core:fmt"
@@ -30,7 +31,7 @@ call_picture :: proc(t: ^testing.T, s: ^Server, name, args: string) -> (text: st
 }
 
 pixel :: proc(img: ^image.Image, x, y: int) -> [3]u8 {
-	p := img.pixels.buf[:]
+	p := pixel_bytes(img.pixels)
 	return {p[(y * img.width + x) * 3], p[(y * img.width + x) * 3 + 1], p[(y * img.width + x) * 3 + 2]}
 }
 
@@ -100,5 +101,15 @@ test_renders_are_pngs_of_what_the_editors_draw :: proc(t: ^testing.T) {
 	if img != nil {
 		testing.expect_value(t, pixel(img, 2 + 5, 2 + 5), [3]u8{0, 0, 0})
 		testing.expect_value(t, pixel(img, 2 + 34 + 5, 2 + 5), [3]u8{255, 0, 0})
+	}
+}
+
+// The decoded bytes. (Odin's core:image kept them in a bytes.Buffer until dev-2026-11 made it a plain array.)
+@(private = "file")
+pixel_bytes :: proc(pixels: $T) -> []u8 {
+	when intrinsics.type_has_field(T, "buf") {
+		return pixels.buf[:]
+	} else {
+		return pixels[:]
 	}
 }
